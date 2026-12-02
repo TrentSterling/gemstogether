@@ -1913,7 +1913,7 @@ class CoopRoom {
    // Users can supply their own TURN configuration in an optional saved setting.
    // No credentials or paid service is required or embedded in this game.
    const turn=readStorage('gemstogether-turn-v3',null);if(Array.isArray(turn)&&turn.length>0&&turn.length<8){config.turnConfig=turn;config.rtcConfig={iceServers:turn,iceTransportPolicy:'relay'};}
-   const room=this.room=mod.joinRoom(config,'v3-'+code,detail=>{this.error=detail?.error||'Peer discovery error';this.note('join-error',{message:this.error});});
+   const room=this.room=mod.joinRoom(config,'v3-'+code,detail=>{if(generation!==this.generation)return;this.error=detail?.error||'Peer discovery error';this.note('join-error',{message:this.error});});
    this.selfId=mod.selfId;const [send,on]=room.makeAction('jewel_ctl');const [sendCursor,onCursor]=room.makeAction('jewel_cur');this.sendRaw=send;this.sendCursorRaw=sendCursor;
    on((msg,id)=>{if(generation===this.generation)this.receive(msg,id);});onCursor((buf,id)=>{if(generation===this.generation)this.receiveCursor(buf,id);});
    room.onPeerJoin(id=>{if(generation!==this.generation)return;this.peers.set(id,{joined:performance.now()});this.note('rtc-connected',{id});this.hello(id);});
