@@ -1934,7 +1934,9 @@ class CoopRoom {
   this.peer=null;this.hostID=null;this.synced=false;this.anchor=null;this.events=[];this.pending=null;this.ping=null;this.remote=null;
   this.app.selected=-1;this.app.grab=-1;this.app.down=null;this.app.frozen=false;document.getElementById('freeze').checked=false;
   // The last authoritative checkpoint is a complete solo simulation state.
-  this.status=this.role==='host'?'Partner disconnected':'Host disconnected';this.detail='Solo play is available. Reconnection restores the host board.';this.persist(true);
+  if(globalThis.navigator?.onLine===false){this.status='Offline / solo available';this.detail='The room will reconnect when the network returns.';}
+  else{this.status=this.role==='host'?'Partner disconnected':'Host disconnected';this.detail='Solo play is available. Reconnection restores the host board.';}
+  this.persist(true);
  }
  async reconnect(){if(this.loading||!this.code)return;const role=this.role==='host'?'host':'peer',code=this.code;return this.connect(role,code,true);}
  async leave(){
