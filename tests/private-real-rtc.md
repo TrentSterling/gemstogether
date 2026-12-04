@@ -15,3 +15,28 @@ The localhost tracker is intentionally a minimal fixture, not a deployable track
 Extract only the six files under assets/game/ from the signed Dev APK into a dedicated directory; keep their exact bytes and record the APK SHA-256. Pass that directory as the fourth positional argument after the receipt label. The desktop uses the pinned game checkout; the emulated mobile guest uses those exact embedded web files from an isolated localhost route. The original warm loss/rejoin checks still run first. Then close the guest browser gracefully, prove another process is using the same isolated profile and retained local storage, confirm solo boot without automatic room join, explicitly rejoin the surviving host by the same private code, and prove another touch move settles on both boards. The receipt records each HTML SHA-256, retained-profile evidence and browser shutdowns.
 
 This is a Chromium process restart and browser asset-parity check, not Android WebView, Android force-stop, production discovery or off-LAN/relay qualification. The private room and tracker stay on loopback; neither real accounts nor user saves are accessed.
+
+## Optional private TURN-only check
+
+This opt-in check exercises the game's existing local TURN configuration in both
+the desktop source and the exact signed APK guest assets. Only the discovery tracker
+is overridden; the test seeds the normal `gemstogether-turn-v3` browser storage key,
+asserts that native peer connections receive only the expected ICE server and
+`iceTransportPolicy: relay`, and verifies the nominated candidate pair on both sides.
+The test authenticates to a disposable UDP TURN service bound and relaying only on
+127.0.0.1. Keep this old fixture dependency local; it is not a production TURN
+recommendation and is not bundled with the game.
+
+Install the locked test dependency with `npm ci --prefix tests/turn-fixture --ignore-scripts`.
+Pass the extracted signed APK assets as above. Set `GEMS_QA_TURN=1` to test initial
+sync, warm rejoin, and new-process rejoin, including native relay/relay nomination
+each time and a synced guest touch move. Set `GEMS_QA_TURN=bad-auth` for a negative
+control that supplies the wrong password and verifies that no direct peer connects.
+Use different receipt labels for each mode. No public room or network service is used.
+
+The Dec 4 PC2 guest used the six files from signed Dev 0.1.1 (APK SHA-256
+`312c37471ee1d506a006da62619eac2175c3975766092102af282e216ff4b3b3`),
+including HTML SHA-256
+`ae2e30b2e548148c5665c0c13fb43826cf76b49c0640fd510b96b16b042f6e57`.
+Loopback TURN tests authenticated ICE and relay-only data flow, not real disjoint
+networks, NAT, production TURN/TLS, a mobile browser on Android, or WebView.
