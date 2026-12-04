@@ -5,12 +5,13 @@ import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,appendFileSync} from 'n
 import {join,resolve,basename,dirname} from 'node:path';
 const CHROME=process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe';
 export const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-export async function launch({port,width=1280,height=800,headless=true,mobile=false,deviceScaleFactor=1,maxLifetimeMs=240000}={}){
+const restartToken=Symbol('restart owned profile');
+export async function launch({port,width=1280,height=800,headless=true,mobile=false,deviceScaleFactor=1,maxLifetimeMs=240000,[restartToken]:reuse}={}){
  if(headless!==true)throw Error('This release driver permits headless Chrome only');
  if(!/^(chrome(?:\.exe)?|google-chrome(?:-stable)?)$/i.test(basename(CHROME)))throw Error('Chrome binary required');
  if(!(maxLifetimeMs>0&&maxLifetimeMs<=600000))throw Error('Bounded lifetime required (up to 10 minutes)');
  const out=resolve('tools/out');mkdirSync(out,{recursive:true});
- const runDir=mkdtempSync(join(out,'chrome-launch-')),dir=join(runDir,'profile');mkdirSync(dir);
+ const runDir=mkdtempSync(join(out,'chrome-launch-')),dir=reuse??join(runDir,'profile');if(!reuse)mkdirSync(dir);
  const stdoutPath=join(runDir,'stdout.log'),stderrPath=join(runDir,'stderr.log'),receiptPath=join(runDir,'launch.json');
  writeFileSync(stdoutPath,'');writeFileSync(stderrPath,'');
  const args=['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--window-size='+width+','+height,
@@ -84,6 +85,7 @@ export async function launch({port,width=1280,height=800,headless=true,mobile=fa
   if(mobile)await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   receipt.status='ready';receipt.browserVersion=info.Browser;save();
   return {logs,proc,dir,receipt,receiptPath,call,browser:send,
+   restart:async()=>{if(!closed||!closing||receipt.exit?.code!==0||receipt.ownedRootTerminationRequested||receipt.error||receipt.debuggerClosedUnexpectedly||receipt.crashObserved)throw Error("Clean owned exit required before restarting");if(receipt.restarted)throw Error("Owned profile was already restarted");receipt.restarted=true;save();return launch({port,width,height,headless,mobile,deviceScaleFactor,maxLifetimeMs,[restartToken]:dir});},
    goto:async url=>{const r=await call('Page.navigate',{url});if(r.errorText)throw Error('Navigation failed: '+r.errorText);return r;},
    eval:async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error('eval: '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text));return r.result.value;},
    shot:async file=>{const {data}=await call('Page.captureScreenshot',{format:'png'});mkdirSync(dirname(file),{recursive:true});writeFileSync(file,Buffer.from(data,'base64'));return file;},

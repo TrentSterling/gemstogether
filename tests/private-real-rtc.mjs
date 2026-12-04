@@ -10,6 +10,8 @@ if(!process.argv[2]||!process.argv[3])throw Error('Usage: node tests/private-rea
 const repo=resolve(process.argv[2]), deps=resolve(process.argv[3]), candidate=process.argv[4]||'candidate';
 if(!/^[a-zA-Z0-9_-]+$/.test(candidate))throw Error('Invalid receipt label');
 const index=readFileSync(join(repo,'index.html'));
+const apkAssets=process.argv[5]?resolve(process.argv[5]):null;
+const apkIndex=apkAssets?readFileSync(join(apkAssets,'index.html')):null;
 const checks=[],events=[],ann=[],browsers=[];const sha=x=>createHash('sha256').update(x).digest('hex');
 const trysteroSHA256=sha(readFileSync(join(deps,'trystero-0.21.0.tgz')));
 const wsSHA256=sha(readFileSync(join(deps,'ws.tgz')));
@@ -19,8 +21,10 @@ const {WebSocketServer}=await import(pathToFileURL(join(deps,'ws','wrapper.mjs')
 const wsServer=new WebSocketServer({noServer:true});
 const srv=createServer((req,res)=>{
  const u=new URL(req.url,'http://127.0.0.1'), p=u.pathname;
- const source=p.startsWith('/trystero/')?join(deps,'package','src'):resolve(repo);
- const file=resolve(source,p==='/'?'index.html':decodeURIComponent(p.slice(p.startsWith('/trystero/')?10:1)));
+ const inApk=apkAssets&&p.startsWith('/apk/'), inLib=p.startsWith('/trystero/');
+ const source=inLib?join(deps,'package','src'):inApk?apkAssets:repo;
+ const name=p==='/'||p==='/apk/'?'index.html':decodeURIComponent(p.slice(inLib?10:inApk?5:1));
+ const file=resolve(source,name);
  if(!file.startsWith(source+sep)){res.writeHead(403).end();return;}
  const c=extname(file),mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg'}[c]||'application/octet-stream';
  try{
@@ -52,10 +56,10 @@ const ok=(name,value)=>{checks.push([name,!!value]); console.log((value?'PASS ':
 const wait=(fn,label,timeout=26000)=>until(fn,{label,timeout,every:180});
 const state=p=>p.eval('(()=>{const n=__jewel.app.coop; return {code:n.code,status:n.status,connected:n.connected,synced:n.synced,peer:n.peer,peerReady:n.peerReady,hash:__jewel.net().hash,moves:__jewel.state().moves,phase:__jewel.state().phase,generation:n.generation,log:n.log.slice(-18)}})()');
 const record=async (name,A,B)=>events.push({name,atUtc:new Date().toISOString(),A:await state(A),B:await state(B),offers:ann.filter(e=>e==='offer').length});
-const init=async mobile=>{
- const p=await launch({width:mobile?520:960,height:mobile?860:720,mobile,maxLifetimeMs:165000}); browsers.push(p);
+const init=async (mobile,restartFrom)=>{
+ const p=restartFrom?await restartFrom.restart():await launch({width:mobile?520:960,height:mobile?860:720,mobile,maxLifetimeMs:220000}); browsers.push(p);
  await p.call('Page.addScriptToEvaluateOnNewDocument',{source:'window.__pcs=[];const Orig=window.RTCPeerConnection;window.RTCPeerConnection=class extends Orig{constructor(c){if(c.iceServers?.length)throw Error("non-local ICE forbidden");super(c);window.__pcs.push(this)}};'});
- await p.call('Network.enable');await p.goto(origin+'/?webgl=1#solo=1');
+ await p.call('Network.enable');await p.goto(origin+(mobile&&apkAssets?'/apk/':'/')+'?webgl=1#solo=1');
  await wait(()=>p.eval('window.__jewel?.ready&&__jewel.state().phase==="idle"'),'game boot',50000);
  await p.eval('(async()=>{const m=await import("/trystero/torrent.js");const n=__jewel.app.coop;const ws="ws://127.0.0.1:'+port+'/relay";window.__fixtureJoins=[];n.module={selfId:m.selfId,joinRoom:(config,id,err)=>{if(config.appId!=="gemstogether-coop"||!/^v3-[A-Z2-9]{5}$/.test(id))throw Error("private only: "+id);__fixtureJoins.push(id);return m.joinRoom({...config,relayUrls:[ws],rtcConfig:{iceServers:[]}},id,err)}}})()');return p;
 };
@@ -97,9 +101,29 @@ try {
  await record('guest shared swap',A,B);
  ok('new guest move applies on both boards',(await state(A)).moves===(await state(B)).moves&&(await state(B)).moves>recovered.moves);
  ok('one local room only and zero runtime errors',await A.eval('__fixtureJoins.length===1&&__jewel.diagnostics().errors.length===0')&&await B.eval('__fixtureJoins.length===2&&__jewel.diagnostics().errors.length===0'));
+ if(apkAssets){
+   const savedHost=await state(A);
+   await B.eval("localStorage.setItem('qa-owned-cold-sentinel','retained')");
+   await B.kill();
+   await wait(async()=>{const host=await state(A);return !host.connected&&host.peer===null&&host.status==='Partner disconnected';},'host sees the old browser leave',22000);
+   const C=await init(true,B);
+   ok('new process reused guest storage without autojoining',C.proc.pid!==B.proc.pid&&C.dir===B.dir&&await C.eval("localStorage.getItem('qa-owned-cold-sentinel')==='retained'&&__fixtureJoins.length===0&&!__jewel.app.coop.connected"));
+   await C.eval('__jewel.app.coop.join('+JSON.stringify(code)+')');
+   await wait(()=>ready(A,C),'explicit private code reconnect after cold restart',40000);
+   await record('cold private rejoin',A,C);
+   const cold=await state(C);
+   ok('APK bytes rejoin same host board after cold restart',cold.code===code&&cold.hash===savedHost.hash&&cold.moves===savedHost.moves&&await C.eval('__fixtureJoins.length===1&&__jewel.diagnostics().errors.length===0'));
+   await C.eval('__jewel.app.closePanel();new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+   for(const [x,y] of await C.eval('__jewel.state().legalMoves[0].map(i=>__jewel.project(i))')){
+    await C.call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});await sleep(70);await C.call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await sleep(150);
+   }
+   await wait(async()=>await ready(A,C)&&(await state(C)).hash!==cold.hash,'new cold guest move');
+   await record('cold guest shared swap',A,C);
+   ok('fresh touch move agrees on both boards after restart',(await state(A)).moves===(await state(C)).moves&&(await state(C)).moves>cold.moves);
+ }
 } catch(error) {events.push({error:String(error)});const s=await Promise.allSettled(browsers.map(p=>state(p)));events.push({failedStates:s});throw error}
 finally {
  const cleanup=await Promise.allSettled(browsers.map(p=>p.kill()));for(const s of wsServer.clients)s.terminate();wsServer.close();srv.close();
- writeFileSync(join(deps,candidate+'.json'),JSON.stringify({checks,events,ann,topic:allowedHash,indexSHA256:sha(index),trysteroSHA256,wsSHA256,chrome:browsers.map(p=>p.receipt),cleanup},null,2));
+ writeFileSync(join(deps,candidate+'.json'),JSON.stringify({checks,events,ann,topic:allowedHash,indexSHA256:sha(index),apkIndexSHA256:apkIndex?sha(apkIndex):null,trysteroSHA256,wsSHA256,chrome:browsers.map(p=>p.receipt),cleanup},null,2));
  if(cleanup.some(x=>x.status!=='fulfilled')){console.error('Browser cleanup not fully verified');process.exitCode=1}
 }
