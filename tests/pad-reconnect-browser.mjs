@@ -32,5 +32,5 @@ try{
  })()`);
  const ok=got.held.selected<0&&got.release.selected<0&&got.release.moves===0&&got.fresh.selected>=0&&got.start.panel===true&&got.back.panel===false&&got.backend==='WebGL 2';
  console.log(JSON.stringify({ok,sha,got}));process.exitCode=ok?0:1;
-}finally{await p?.close?.();server.closeAllConnections();server.close();}
+}finally{try{await p?.kill();}finally{server.closeAllConnections();server.close();}}
 
