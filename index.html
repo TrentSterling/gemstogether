@@ -3205,7 +3205,17 @@ JewelApp.prototype.pollPad=function(){const pads=Array.from(navigator.getGamepad
  if(this.resultPad){this.resultPadLatch=this.resultPadLatch||this.resultPad.buttons[0];this.resultPad=null;}
  // An A press that starts a new board must not become a gem selection on release.
  if(this.resultPadLatch){const buttons=g?.buttons.map(b=>!!b.pressed)||[];if(this.padState){this.padState.b=buttons;this.padState.aAt=0;this.padState.swapped=false;this.padState.dir=null;}this.resultPadLatch=!!buttons[0];return;}
- if(!this.panelOpen)return expeditionPollPad.call(this);if(!g)return;const S=this.menuPad||(this.menuPad={buttons:[],next:0}),now=performance.now(),bt=i=>!!g.buttons[i]?.pressed,down=i=>bt(i)&&!S.buttons[i],ui=this.ui;this.padState=this.padState||{};this.padState.id=g.id;
+ if(!this.panelOpen){this.menuPad=null;return expeditionPollPad.call(this);}
+ if(!g){this.menuPad=null;const P=this.padState;if(P){P.id=null;P.b=[];P.aAt=0;P.swapped=false;P.dir=null;P.next=0;}return;}
+ const key=g.index+'|'+g.id,buttons=g.buttons.map(b=>!!b.pressed),now=performance.now(),ui=this.ui;
+ const P=this.padState||(this.padState={b:[],dir:null,next:0,id:null,aAt:0,swapped:false});
+ P.id=g.id;P.b=buttons;P.aAt=0;P.swapped=false;P.dir=null;P.next=0;this.pad=g.index;
+ const neutral=!buttons.some(Boolean)&&!(g.axes||[]).some(v=>Math.abs(v)>.5);
+ let S=this.menuPad;
+ // A settings/menu reconnect is a new input source. Wait for a neutral sample before taking an action.
+ if(!S||S.key!==key){this.menuPad={key,buttons,next:now,armed:neutral};return;}
+ if(!S.armed){S.buttons=buttons;S.armed=neutral;return;}
+ const bt=i=>!!buttons[i],down=i=>bt(i)&&!S.buttons[i];
  if(down(1)||down(9)){this.closePanel();S.buttons=g.buttons.map(b=>b.pressed);return;}let dir=bt(12)||g.axes[1]<-.55?-1:bt(13)||g.axes[1]>.55?1:0;
  if(dir&&now>S.next){S.next=now+180;const hits=ui.hits.filter(h=>h.kind==='button'),i=hits.findIndex(h=>h.id===ui.focus);ui.focus=hits[(i+dir+hits.length)%hits.length]?.id;if(!hits.length)ui.scroll=clamp(ui.scroll+dir*55,0,ui.maxScroll);}
  if((bt(6)||bt(7))&&now>S.next){S.next=now+130;ui.scroll=clamp(ui.scroll+(bt(7)?1:-1)*100,0,ui.maxScroll);}
