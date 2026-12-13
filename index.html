@@ -1961,7 +1961,7 @@ class CoopRoom {
   if(!s.actors.every(validActor))throw Error('Invalid actor sync');
   a.actors=new Map(s.actors.map(x=>{const b=netClone(x);b.hover=0;return [b.id,b];}));netBoardLoad(a,s.board);a.seed=s.seed;a.time=s.time;a.deadline=s.deadline;a.phase=s.phase;a.juice=s.juice||0;a.shake=s.shake||0;a.cascade=s.cascade||0;a.maxCascadeSeen=s.maxCascade||0;a.best=s.best||0;a.comboEnd=s.comboEnd||0;a.displayScore=s.displayScore??s.board.score;
   a.clearPlan=netClone(s.clearPlan);a.clearResult=netClone(s.clearResult);a.swapResult=s.swapResult?{...s.swapResult,forced:s.swapResult.forced?new Set(s.swapResult.forced):null}:null;a.swapActors=(s.swapActors||[]).map(id=>a.actors.get(id)).filter(Boolean);a.swapPositions=netClone(s.swapPositions||[]);
-  this.applySettings(s.settings);a.presentation.reset();if(s.presentation)Object.assign(a.presentation,netClone(s.presentation));if(s.living)Object.assign(a.living,s.living);a.reactions=netClone(s.reactions||[]);a.world.sparks.clear();a.world.shards.clear();
+  this.applySettings(s.settings);a.presentation.reset();if(s.presentation)Object.assign(a.presentation,netClone(s.presentation));if(s.living){const {motion: _remoteMotion, ...living}=s.living;Object.assign(a.living,living);}a.reactions=netClone(s.reactions||[]);a.world.sparks.clear();a.world.shards.clear();
   a.selected=-1;a.grab=-1;a.down=null;a.hover=-1;a.hintCells=[];a.queuedSwap=null;a.autoPair=null;a.oneShot=false;a.idleSince=a.time;
   if(a.ui){a.ui.floats=netClone(s.floats||[]);a.ui.lastCascade=s.lastCascade||0;}a.updateUI(true);
   if(!local){this.anchor={time:s.time,at:performance.now(),speed:a.animSpeed,paused:a.frozen};this.pending=null;}
@@ -2937,11 +2937,11 @@ const expeditionAnimate=JewelApp.prototype.animateActors;
 JewelApp.prototype.animateActors=function(){expeditionAnimate.call(this);if(!this.prefs.idleMotion||!this.prefs.motion)return;for(const actor of this.actors.values()){if(actor.move||actor.pop||actor.charge)continue;const beat=.5+.5*Math.sin(this.living.clock*88/60*TAU+actor.seed);if(actor.tile.type===0){actor.scale[0]*=1+.025*beat;actor.scale[1]*=1+.04*beat;}if(actor.tile.type===2)actor.energy+=Math.pow(beat,14)*.25;}};
 
 const expeditionSettings=CoopRoom.prototype.settings;
-CoopRoom.prototype.settings=function(){const s=expeditionSettings.call(this),e=this.app.expedition;delete s.juice;if(e)s.expedition=e.summary();return s;};
+CoopRoom.prototype.settings=function(){const s=expeditionSettings.call(this),e=this.app.expedition;delete s.juice;delete s.idleMotion;if(e)s.expedition=e.summary();return s;};
 const expeditionApplySettings=CoopRoom.prototype.applySettings;
-CoopRoom.prototype.applySettings=function(s){if(s){const local={...s};delete local.juice;expeditionApplySettings.call(this,local);}if(s?.expedition&&this.mirror)this.app.expedition?.restore(s.expedition);};
+CoopRoom.prototype.applySettings=function(s){if(s){const local={...s};delete local.juice;delete local.idleMotion;expeditionApplySettings.call(this,local);}if(s?.expedition&&this.mirror)this.app.expedition?.restore(s.expedition);};
 const expeditionSharedControl=CoopRoom.prototype.sharedControl;
-CoopRoom.prototype.sharedControl=function(id){return id==='juice'?false:expeditionSharedControl.call(this,id);};
+CoopRoom.prototype.sharedControl=function(id){return (id==='juice'||id==='idle-motion')?false:expeditionSharedControl.call(this,id);};
 const expeditionSnapshot=CoopRoom.prototype.snapshot;
 CoopRoom.prototype.snapshot=function(){const s=expeditionSnapshot.call(this);if(this.app.expedition){s.expedition={run:this.app.expedition.summary(),highlights:expeditionClone(this.app.expedition.highlights),current:expeditionClone(this.app.expedition.current)};s.resonance=expeditionClone(this.app.fx.res||null);s.turnPlayer=this.app.turnPlayer||'';}return s;};
 const expeditionRestore=CoopRoom.prototype.restore;
@@ -3121,7 +3121,7 @@ CabinetUI.prototype.expeditionPanel=function(){
   e.highlights.forEach(q=>{this.text(q.name,x,y,15,q.resonance?'#b9a4ff':'#ffe27a','left',w);y+=27;para((q.chain?'x'+q.chain+' / ':'')+q.gems+' gems'+(q.points?' / '+q.points.toLocaleString()+' points':'')+' / '+q.at+' seconds');});
   row('exp-cheer','Send a cheer');title('Achievements');EXPEDITION_ACHIEVEMENTS.forEach(([id,name,desc])=>{const on=e.profile.achievements.includes(id);this.text((on?'* ':'')+name,x,y,14,on?UI_ART.highlight:UI_ART.dim,'left',w);y+=25;para(desc);});
  }else if(this.tab==='comfort'){
-  row('exp-calm',"Jennifer's calm preset");para('Endless, Flashes Low, Juice 80, music on and a steady camera.');
+  row('exp-calm',"Jennifer's calm preset");para(e.authority?'Endless, Flashes Low, Juice 80, music on and a steady camera.':'Flashes Low, Juice 80, music on and a steady camera for you. The shared challenge stays the same.');
   for(const [key,label]of [['tapOnly','Tap-tap swaps only'],['highContrast','High contrast outlines'],['largeCursor','Larger cursor'],['comboTreatment','Big combo screen flash'],['ghost','Best run ghost']])row('exp-pref-'+key,label+': '+(a.prefs[key]?'On':'Off'),!!a.prefs[key]);
   const i=e.profile.input;para('Swap gestures: '+i.tap+' tap / '+i.drag+' drag / '+i.pad+' pad / '+i.keyboard+' keyboard.');row('exp-tutorial','Show control hint');row('exp-photo','Photo mode');row('fullscreen','Fullscreen');
   if(window.gemsDesktop){title('Window size');for(const [W,H]of [[1280,720],[1600,900],[1920,1080]])row('exp-resolution-'+W+'x'+H,W+' x '+H);}
