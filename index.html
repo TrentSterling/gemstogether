@@ -3191,7 +3191,7 @@ JewelApp.prototype.pollResultPad=function(g){
  this.padState.b=buttons;this.padState.aAt=0;this.padState.swapped=false;this.padState.dir=null;
  if(this.lastInputDevice==='pad'&&!hits.some(h=>h.id===ui.focus))ui.focus=hits[0]?.id;
  let S=this.resultPad;
- if(!S||S.key!==key||S.id!==g.id){this.resultPad={key,id:g.id,buttons,dir,next:now+250,armed:neutral};return;}
+ if(!S||S.key!==key||S.id!==g.id||S.index!==g.index){this.resultPad={key,id:g.id,index:g.index,buttons,dir,next:now+250,armed:neutral};return;}
  const down=i=>buttons[i]&&!S.buttons[i];
  if(!S.armed){S.armed=neutral;S.buttons=buttons;S.dir=dir;return;}
  if(down(9)||down(8)){this.openPanel(down(9)?'settings':'coop');this.menuPad={buttons,next:now+180};this.resultPad=null;return;}
