@@ -2838,7 +2838,21 @@ class GemsExpedition {
  teamMoment(){if(this.a.time-(this.lastHighFive??-100)<1)return;this.lastHighFive=this.a.time;this.unlock('HIGH_FIVE');this.announce('HIGH FIVE','#8ff7ff',1.8);const fx=this.a.fx,t=this.a.time;fx.trace([.55,1,1],t,1.4);if(fx.on){for(const side of [-1,1])fx.firework([side*4.10,4.10,.30],[.55,1,1],t,1.4);}this.teamFanfare(false);}
  teamFanfare(resonance=true){const a=this.a,au=a.audio;if(!au.started||au.muted||!au.buffers?.glass)return;const key=a.music?.key(au.ctx.currentTime+.6)||au.key||62,root=(au.key||62)+(resonance?12:7)-(key+(resonance?36:19)>105?12:0);[0,7,12,15,19,24].slice(0,resonance?6:3).forEach((v,i)=>au.play(au.buffers.glass[i%6],Math.pow(2,(root+v-69)/12),.075,i%2?.3:-.3,i*.095));}
  calm(){const a=this.a;Object.assign(a.prefs,{flash:'low',juice:80,motion:false,idleMotion:true,musicVolume:28,muted:false,endRun:false});a.applyPreferences();a.savePreferences();a.audio.start().catch(()=>{});if(this.authority)this.start('zen',{stage:0});else a.toast("Jennifer's calm preset applied");}
- connectSocial(){const n=this.a.coop;if(!n?.room){this.social=null;this.socialRoom=null;return;}if(this.socialRoom!==n.room){this.socialRoom=n.room;const [send,on]=n.room.makeAction('gems_social');this.social=send;on((m,id)=>this.receiveSocial(m,id));this.socialPeers='';}const peers=Object.keys(n.room.getPeers()).sort().join(',');if(peers&&peers!==this.socialPeers||performance.now()-(this.dailySent||0)>5000){this.socialPeers=peers;this.dailySent=performance.now();this.shareDaily();}}
+ connectSocial(){
+  const room=this.a.coop?.room??null;
+  if(this.socialRoom!==room){
+   this.socialRoom=room;this.social=null;this.socialPeers='';this.dailySent=0;
+   this.dailyFriends.clear();this.socialRates.clear();
+   if(room){const [send,on]=room.makeAction('gems_social');this.social=send;on((m,id)=>{if(this.a.coop?.room===room)this.receiveSocial(m,id);});}
+  }
+  if(!room)return;
+  const live=room.getPeers(),peers=Object.keys(live).sort().join(',');
+  for(const id of this.dailyFriends.keys())if(!Object.hasOwn(live,id))this.dailyFriends.delete(id);
+  if(peers!==this.socialPeers)
+   for(const key of this.socialRates.keys())if(!Object.hasOwn(live,key.slice(0,key.lastIndexOf(':'))))this.socialRates.delete(key);
+  if((peers&&peers!==this.socialPeers)||performance.now()-(this.dailySent||0)>5000){this.dailySent=performance.now();this.shareDaily();}
+  this.socialPeers=peers;
+ }
  receiveSocial(m,id){
   const n=this.a.coop;if(!m||m.v!==1||typeof id!=='string'||!n?.room?.getPeers()[id])return;
   const now=performance.now(),key=id+':'+m.type;if(now-(this.socialRates.get(key)||-10000)<1200)return;
@@ -3105,7 +3119,7 @@ CabinetUI.prototype.expeditionPanel=function(){
   row('exp-mode-zen','Start endless',true);title('Your treasury');const count=EXPEDITION_ORNAMENTS.filter(n=>e.profile.gems>=n).length,next=EXPEDITION_ORNAMENTS[count];para(count+' of 6 cabinet ornaments earned. '+(next?(next-e.profile.gems).toLocaleString()+' gems until your next ornament.':'Every ornament is yours.'));const start=count?EXPEDITION_ORNAMENTS[count-1]:0,f=next?clamp((e.profile.gems-start)/(next-start),0,1):1;p.box(x,y,w,8,UI_ART.enamel,3);p.box(x,y,w*f,8,UI_ART.highlight,3);y+=30;row('exp-photo','Photo mode');
  }else if(this.tab==='play'){
   para(a.coop?.mirror?'The host starts challenges for the room. Everyone shares the board, timer and move budget.':'Start a challenge for everyone on this board. Endless is always available.');
-  for(const [mode,label,desc]of [['zen','Endless','No timer or move limit.'],['timed','Two minutes','Resonance clears score double. Race your best run ghost.'],['moves','30 moves','Make each move count. Cascades cost no extra moves.'],['daily','Daily board: '+today,'A shared seed and 30 moves. Compare today with connected friends.']]){
+  for(const [mode,label,desc]of [['zen','Endless','No timer or move limit.'],['timed','Two minutes','Resonance clears score double. Race your best run ghost.'],['moves','30 moves','Make each move count. Cascades cost no extra moves.'],['daily','Daily board: '+today,'A shared seed and 30 moves. Your daily score is shared with players in the current co-op room, including public rooms.']]){
    row('exp-mode-'+mode,label,e.run.mode===mode);const record=e.playRecord(mode,today);
    if(record){y=this.paragraph(record,x,y,w,12,UI_ART.aqua)+6;const hit=this.hits.find(h=>h.id==='exp-mode-'+mode);if(hit)hit.label=label+'. '+record;}
    para(desc);
@@ -3114,7 +3128,7 @@ CabinetUI.prototype.expeditionPanel=function(){
   const focused=this.hits.find(h=>h.id===this.focus&&['exp-mode-timed','exp-mode-moves','exp-mode-daily'].includes(h.id));
   if(this.playRecordFocus!==(focused?.id??null)){this.playRecordFocus=focused?.id??null;if(focused)$('accessibility-status').textContent=focused.label;}
   title('Puzzle boards');EXPEDITION_PUZZLES.forEach((q,i)=>{row('exp-puzzle-'+i,(e.profile.puzzles.includes(i)?'Solved / ':'')+(i+1)+'. '+q.name,e.selectedPuzzle===i);para(q.description);});
-  for(const d of e.dailyFriends.values())if(d.day===today)para('Connected friend: '+d.score.toLocaleString());
+  for(const d of e.dailyFriends.values())if(d.day===today)para('Player in this room: '+d.score.toLocaleString());
   if(a.padState?.id){title('Controller');this.padLegend(x,y,w);y+=75;}
  }else if(this.tab==='moments'){
   title('This session');if(!e.highlights.length)para('Your best chains and Resonance payouts will appear here as you play.');
